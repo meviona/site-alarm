@@ -1,0 +1,55 @@
+name: check
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+    - cron: "17 3 1 * *"
+  workflow_dispatch:
+    inputs:
+      fake:
+        description: Send a test mail about a page that does not exist
+        type: boolean
+        default: true
+concurrency: check
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.schedule != '17 3 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: state-
+      - id: before
+        run: echo "sum=$(cat state.json 2>/dev/null | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - run: python3 check.py
+        env:
+          PAGES: ${{ secrets.PAGES }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          SENDGRID_KEY: ${{ secrets.SENDGRID_KEY }}
+          FAKE: ${{ inputs.fake }}
+      - id: after
+        run: echo "sum=$(cat state.json 2>/dev/null | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - if: steps.after.outputs.sum != steps.before.outputs.sum
+        uses: actions/cache/save@v4
+        with:
+          path: state.json
+          key: state-${{ github.run_id }}-${{ github.run_attempt }}
+  # GitHub stops the schedule of a public repository after 60 days without a commit.
+  stay-active:
+    if: github.event.schedule == '17 3 1 * *'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name site-alarm
+          git config user.email site-alarm@users.noreply.github.com
+          git commit --allow-empty -m "Monthly commit, keeps the schedule running"
+          git push
