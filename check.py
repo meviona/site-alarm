@@ -1,7 +1,8 @@
 """Opens each page of PAGES. A page that fails twice, WAIT seconds apart, is down: one mail, again every hour, one more
 when it is back. Exit 1 only when a mail could not be sent, so GitHub's own failure mail is the backup.
 The log of a public repository is public: it names pages by number, the mail names the address."""
-import json, os, sys, time, urllib.error, urllib.request
+import json, os, smtplib, sys, time, urllib.error, urllib.request
+from email.message import EmailMessage
 from pathlib import Path
 
 PAGES = [p.strip() for p in os.environ["PAGES"].splitlines() if p.strip()]  # "https://host/path" or "https://host/path=text it must hold"
@@ -26,6 +27,19 @@ def problem(page):
 
 
 def mail(subject, body):
+    if os.environ.get("SMTP_PASS"):
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = f"Site alarm <{os.environ['MAIL_FROM']}>", ", ".join(MAIL_TO), subject
+        msg.set_content(body)
+        try:
+            with smtplib.SMTP_SSL(os.environ.get("SMTP_HOST", "smtp.gmail.com"), 465, timeout=30) as s:
+                s.login(os.environ.get("SMTP_USER") or os.environ["MAIL_FROM"], os.environ["SMTP_PASS"])
+                s.send_message(msg)
+            print("mail accepted: smtp")
+            return True
+        except Exception as e:
+            print("mail NOT sent:", type(e).__name__)
+            return False
     data = {"personalizations": [{"to": [{"email": m} for m in MAIL_TO]}],
             "from": {"email": os.environ["MAIL_FROM"], "name": "Site alarm"},
             "subject": subject, "content": [{"type": "text/plain", "value": body}]}

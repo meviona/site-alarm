@@ -32,6 +32,7 @@ jobs:
           MAIL_TO: ${{ secrets.MAIL_TO }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           SENDGRID_KEY: ${{ secrets.SENDGRID_KEY }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
           FAKE: ${{ inputs.fake }}
       - id: after
         run: echo "sum=$(cat state.json 2>/dev/null | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
